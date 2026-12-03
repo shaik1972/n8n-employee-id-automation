@@ -1,0 +1,368 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst rawId = String(body.employeeId || '').trim().toUpperCase();\n\n// Backend validation gatekeeper (protects against direct API calls bypassing frontend)\nif (!/^(EMP)?\\d{4,6}$/.test(rawId)) {\n  return [{\n    json: {\n      isValid: false,\n      statusCode: 400,\n      message: `Backend Validation Failed: \"${rawId}\" is invalid. Use EMP12345 or 12345.`\n    }\n  }];\n}\n\nconst normalizedId = rawId.startsWith('EMP') ? rawId : `EMP${rawId}`;\nconst requestType = String(body.requestType || 'New').trim();\nconst isLost = requestType.toLowerCase().includes('lost');\n\nreturn [{\n  json: {\n    isValid: true,\n    statusCode: 200,\n    ticketId: `EID-${Date.now().toString().slice(-6)}`,\n    employeeName: String(body.employeeName || '').trim(),\n    employeeId: normalizedId,\n    workEmail: String(body.workEmail || '').trim().toLowerCase(),\n    requestType,\n    reason: String(body.reason || '').trim(),\n    approvalPath: isLost ? 'Manager + Physical Security' : 'Manager Only',\n    requiresSecuritySignOff: isLost,\n    slaHours: isLost ? 12 : 24,\n    status: 'Pending Approval',\n    createdAt: new Date().toISOString()\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -576,
+        0
+      ],
+      "id": "6bed2670-a6cb-4d07-99d3-8fd6098867fb",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "employee-id-request",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -752,
+        0
+      ],
+      "id": "ec5ad24c-83a6-46f7-a569-53948fc8690d",
+      "name": "Webhook",
+      "webhookId": "585588d9-328e-4cb1-b2db-b64ed3172d68"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "1a900c6f-141a-4af9-9d3f-5e6034027a67",
+              "leftValue": "={{ $json.isValid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        -400,
+        0
+      ],
+      "id": "6154544c-c599-41d2-834e-15729c45668a",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        -176,
+        -64
+      ],
+      "id": "9c79423a-d940-4e04-97c3-9d558725246b",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        -176,
+        96
+      ],
+      "id": "2c7f018d-0a4f-47a8-bc96-550e893df989",
+      "name": "Respond to Webhook1"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.2,
+      "position": [
+        48,
+        -64
+      ],
+      "id": "0a8efd94-0ca0-4520-bd12-e19fa388e954",
+      "name": "Wait",
+      "webhookId": "347c549c-a406-46ce-931d-c3039da394b6"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "651a7af8-c440-40a1-aca6-397a10d7757c",
+              "leftValue": "={{ $json.query.decision }}",
+              "rightValue": "approved",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        272,
+        -64
+      ],
+      "id": "f31504d9-9a09-4efd-86af-cdab4daca4a5",
+      "name": "Manager Approved?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "74ee8e14-4835-49cd-882d-83dcbb1dd3a5",
+              "leftValue": "={{ $('Code in JavaScript').item.json.requiresSecuritySignOff }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        496,
+        -160
+      ],
+      "id": "1e2e0303-ecf0-4892-9378-4f246b262e03",
+      "name": "Security Sign-off Needed?"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        -256
+      ],
+      "id": "acd417ce-a87f-4a77-845d-306197fff09b",
+      "name": "Lost-Replace",
+      "webhookId": "218d1bfe-29a7-4436-9cc1-2f9e94883d8c"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": []
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        896,
+        -256
+      ],
+      "id": "72701e8a-403b-4a89-bc69-b061ff804d5d",
+      "name": "finalStatus = Approved by Manager & Physical Security — Badge Replacement Issued (Fee: Applicable)"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        512,
+        48
+      ],
+      "id": "e5277b2f-de5f-4e2b-bfd1-838a240fb36e",
+      "name": "(finalStatus = Rejected by Manager — Employee Notified)"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        688,
+        -80
+      ],
+      "id": "61f1de91-4230-4ea5-ae0b-62e652be8774",
+      "name": "(finalStatus = Approved by Manager — New/Renewal ID Card Sent to Printing)."
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond to Webhook": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Manager Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manager Approved?": {
+      "main": [
+        [
+          {
+            "node": "Security Sign-off Needed?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "(finalStatus = Rejected by Manager — Employee Notified)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Security Sign-off Needed?": {
+      "main": [
+        [
+          {
+            "node": "Lost-Replace",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "(finalStatus = Approved by Manager — New/Renewal ID Card Sent to Printing).",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lost-Replace": {
+      "main": [
+        [
+          {
+            "node": "finalStatus = Approved by Manager & Physical Security — Badge Replacement Issued (Fee: Applicable)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "39aa7906-27da-4188-aec1-3d1b13841c1f",
+  "meta": {
+    "instanceId": "3a447477f7431bf273a0958e1186343f8f1c41c5086071d14559aae51bb181aa"
+  },
+  "nodeGroups": [],
+  "id": "tFGd1xvFSy229KQX",
+  "tags": []
+}

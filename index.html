@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Employee ID Card Request Portal</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #f4f6f8; display: flex; justify-content: center; padding: 40px; }
+    .card { background: #fff; padding: 28px; border-radius: 10px; max-width: 440px; width: 100%; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+    label { display: block; font-weight: 600; margin-top: 14px; font-size: 14px; }
+    input, select, textarea { width: 100%; padding: 10px; margin-top: 6px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; }
+    input.invalid { border-color: #d93025; background: #fff8f8; }
+    .error-text { color: #d93025; font-size: 13px; margin-top: 4px; display: none; }
+    button { margin-top: 20px; width: 100%; padding: 12px; background: #2563eb; color: #fff; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; }
+    .banner { margin-top: 16px; padding: 12px; border-radius: 6px; font-size: 14px; display: none; }
+    .success { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+    .fail { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Employee ID Request Portal</h2>
+    <form id="idForm" novalidate>
+      <label>Employee Name *</label>
+      <input type="text" id="employeeName" required placeholder="e.g., Rahul Sharma" />
+
+      <label>Employee ID * (Format: EMP12345 or 12345)</label>
+      <input type="text" id="employeeId" required placeholder="e.g., EMP12234" />
+      <div id="idError" class="error-text">Invalid Employee ID. Use EMP12345 or 12345.</div>
+
+      <label>Work Email *</label>
+      <input type="email" id="workEmail" required placeholder="rahul@company.com" />
+
+      <label>Request Type *</label>
+      <select id="requestType">
+        <option value="New">New</option>
+        <option value="Renewal">Renewal</option>
+        <option value="Lost-Replace">Lost-Replace</option>
+      </select>
+
+      <label>Reason *</label>
+      <textarea id="reason" rows="3" required placeholder="Reason for request..."></textarea>
+
+      <button type="submit">Submit Request</button>
+    </form>
+    <div id="statusBanner" class="banner"></div>
+  </div>
+
+  <script>
+    const WEBHOOK_URL = 'http://localhost:5678/webhook-test/employee-id-request';
+
+    const form = document.getElementById('idForm');
+    const empIdInput = document.getElementById('employeeId');
+    const idError = document.getElementById('idError');
+    const banner = document.getElementById('statusBanner');
+
+    empIdInput.addEventListener('input', () => {
+      const valid = /^(EMP)?\d{4,6}$/i.test(empIdInput.value.trim());
+      empIdInput.classList.toggle('invalid', !valid && empIdInput.value.length > 0);
+      idError.style.display = !valid && empIdInput.value.length > 0 ? 'block' : 'none';
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      banner.style.display = 'none';
+
+      const empId = empIdInput.value.trim();
+      if (!/^(EMP)?\d{4,6}$/i.test(empId)) {
+        empIdInput.classList.add('invalid');
+        idError.style.display = 'block';
+        empIdInput.focus();
+        return;
+      }
+
+      const payload = {
+        employeeName: document.getElementById('employeeName').value.trim(),
+        employeeId: empId,
+        workEmail: document.getElementById('workEmail').value.trim(),
+        requestType: document.getElementById('requestType').value,
+        reason: document.getElementById('reason').value.trim()
+      };
+
+      try {
+        const res = await fetch(WEBHOOK_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+
+        banner.style.display = 'block';
+        if (res.ok && data.isValid) {
+          banner.className = 'banner success';
+          banner.textContent = `Submitted! Ticket ${data.ticketId} (${data.employeeId}) routed to: ${data.approvalPath}.`;
+          form.reset();
+        } else {
+          banner.className = 'banner fail';
+          banner.textContent = data.message || 'Submission rejected by backend validation.';
+        }
+      } catch (err) {
+        banner.style.display = 'block';
+        banner.className = 'banner fail';
+        banner.textContent = 'Could not reach n8n Webhook. Click "Execute workflow" in n8n first!';
+      }
+    });
+  </script>
+</body>
+</html>
